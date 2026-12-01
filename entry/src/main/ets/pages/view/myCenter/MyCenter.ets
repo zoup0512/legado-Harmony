@@ -35,8 +35,8 @@ export default struct MyCenter {
         return
       }
       const request: Want = {
-        action: 'ohos.want.action.appdetail',
-        uri: 'market://details?id=com.razor.h.reader'
+        action: 'ohos.want.action.viewData',
+        uri: `store://appgallery.huawei.com/app/detail?id=${context.abilityInfo.bundleName}`
       }
       context.startAbility(request).catch((error: BusinessError): void => {
         Logger.error('MyCenter: failed to open app market for review', Logger.errorSummary(error))
