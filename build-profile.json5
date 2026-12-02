@@ -5,13 +5,13 @@
         "name": "default",
         "type": "HarmonyOS",
         "material": {
-          "certpath": "C:\\Users\\vyron\\.ohos\\config\\default_legado-Harmony_CEJEe3Y71qS5u7o83TmpvmDY-r_f7Ir8wbUdinOc8bw=.cer",
+          "certpath": "C:\\Users\\24790\\.ohos\\config\\default_harmony_Legado_B6wlQAisnztSfpZD9Cap-Sjj1GsyXxaRfBKJuxxd1mw=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001B0784F14A02C68FBE010096E39176313BD59295D89C0EB072FF0D05D2CFC0E2D4B6F1E7A2B5F3D0",
-          "profile": "C:\\Users\\vyron\\.ohos\\config\\default_legado-Harmony_CEJEe3Y71qS5u7o83TmpvmDY-r_f7Ir8wbUdinOc8bw=.p7b",
+          "keyPassword": "0000001BC1736726BF5BB4A6BB9E0E5FA54D65D06D73EF7DE4A6348178FCD43702A44AFAFEE3F09D4B90AE",
+          "profile": "C:\\Users\\24790\\.ohos\\config\\default_harmony_Legado_B6wlQAisnztSfpZD9Cap-Sjj1GsyXxaRfBKJuxxd1mw=.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\vyron\\.ohos\\config\\default_legado-Harmony_CEJEe3Y71qS5u7o83TmpvmDY-r_f7Ir8wbUdinOc8bw=.p12",
-          "storePassword": "0000001BA41E1A6065930800A000925BDFF1CC3023BF2BB89978584CDD250CC6682B5B8763F019A99CE0EF"
+          "storeFile": "C:\\Users\\24790\\.ohos\\config\\default_harmony_Legado_B6wlQAisnztSfpZD9Cap-Sjj1GsyXxaRfBKJuxxd1mw=.p12",
+          "storePassword": "0000001B7F7000959C50B2686E2BAA6F9B273644DAE3FB7A292D0D49171F6CF793DE2D91092ECC239B5464"
         }
       },
       {
@@ -20,11 +20,11 @@
         "material": {
           "certpath": "keystore/release/cool-cube_app.cer",
           "keyAlias": "releasekey",
-          "keyPassword": "0000001aa954b5e9e47700aa2a1ae840ca0c170306d3d4c3e0b79aa3ba3a562aede3ec8f51653ac5fd47",
+          "keyPassword": "0000001AA1D6AA0F635E214A85002A9F494FD23F4B5F20A18AEC6C5BA5F716C82F7E7069601DBC41F619",
           "profile": "keystore/release/profile_readerRelease.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "keystore/release/CoolCube.p12",
-          "storePassword": "0000001aa954b5e9e47700aa2a1ae840ca0c170306d3d4c3e0b79aa3ba3a562aede3ec8f51653ac5fd47"
+          "storePassword": "0000001AC13D450C21D4E636F8AB63652B19C4142A03854F7546EABF3D73A1F087D45FD0144FFA68BB0D"
         }
       }
     ],
