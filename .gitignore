@@ -45,3 +45,4 @@ _ref/reader-dev/docs/decompiled-pro/
 _ref/reader-dev/scripts/__pycache__/
 _ref/reader-dev/scripts/backup-book-sources-*.json
 _ref/reader-dev/scripts/_*.html
+/.onemulti/
