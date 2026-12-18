@@ -190,6 +190,35 @@ export default function privacySessionTest() {
       expect(f.service.isAuthenticating()).assertFalse();
     });
 
+    it('explicitPasswordUsesExistingPinEvenWhenBiometricsAreEnrolled', 0, async () => {
+      const f = new SessionFixture();
+      f.service.enrolledForUnlock = true;
+      const result = f.service.unlockWithPin(f.context);
+      await f.page.opened.wait;
+      expect(f.service.nativeCalls).assertEqual(0);
+      expect(f.info().stage).assertEqual(PrivacyAuthStage.VERIFY_PIN);
+      expect(await f.service.submitPin(f.page.requestId, '012345')).assertTrue();
+      expect(f.service.isUnlocked()).assertFalse();
+      expect(f.complete()).assertTrue();
+      expect(await result).assertTrue();
+    });
+
+    it('widgetPasswordSwitchRetainsLegacyProofAndNeverRetriesFingerprint', 0, async () => {
+      const f = new SessionFixture(false);
+      f.service.enrolledForUnlock = true;
+      f.books.hasBooks = true;
+      f.service.results = [userAuth.UserAuthResultCode.CANCELED_FROM_WIDGET];
+      const result = f.service.unlock(f.context);
+      await f.page.opened.wait;
+      expect(f.service.nativeCalls).assertEqual(1);
+      expect(f.info().stage).assertEqual(PrivacyAuthStage.LEGACY_PROOF);
+      expect(await f.service.submitPin(f.page.requestId, '123456', '123456')).assertFalse();
+      expect(f.credentials.setupCalls).assertEqual(0);
+      f.service.lock();
+      expect(await result).assertFalse();
+      expect(f.service.isUnlocked()).assertFalse();
+    });
+
     it('lockDuringBiometricUnlockSettlesFalse', 0, async () => {
       const f = new SessionFixture();
       f.service.enrolledForUnlock = true;

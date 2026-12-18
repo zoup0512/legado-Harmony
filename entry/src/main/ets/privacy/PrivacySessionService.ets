@@ -1,5 +1,6 @@
 import { promptAction, UIContext } from '@kit.ArkUI';
 import userAuth from '@ohos.userIAM.userAuth';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import BooksDao from '../database/dao/BooksDao';
 import privacyCredentialService, { PrivacyCredentialStatus } from './PrivacyCredentialService';
@@ -74,6 +75,8 @@ class PrivacyAuthRequest {
   recoveryVerified: boolean = false;
   approved: boolean = false;
   operating: boolean = false;
+  allowPinSwitch: boolean = false;
+  pinRequested: boolean = false;
   resolve: (value: boolean) => void = (_value: boolean): void => {};
   cancelListeners: Array<() => void> = [];
 }
@@ -128,6 +131,11 @@ export class PrivacySessionService {
     this.authInstance = undefined;
     if (instance === undefined) return;
     try {
+      instance.off('result');
+    } catch (_) {
+      // 已结束的认证可能已释放回调。
+    }
+    try {
       instance.cancel();
     } catch (_) {
       // Cancellation is best-effort; request/generation checks are authoritative.
@@ -174,7 +182,12 @@ export class PrivacySessionService {
       };
       timeoutId = setTimeout((): void => finish(-1), 30000);
       try {
-        const instance = userAuth.getUserAuthInstance(authParam, { title: '隐私文件夹身份验证' });
+        const widget: userAuth.WidgetParam = { title: '隐私文件夹身份验证' };
+        // 组合认证从 API 18 起支持自定义导航按钮。旧书验证等操作必须走原认证。
+        if (this.request?.allowPinSwitch && (authTypes.length === 1 || deviceInfo.sdkApiVersion >= 18)) {
+          widget.navigationButtonText = '使用密码';
+        }
+        const instance = userAuth.getUserAuthInstance(authParam, widget);
         this.authInstance = instance;
         const callback: userAuth.IAuthCallback = {
           onResult: (result: userAuth.UserAuthResult): void => finish(result.result)
@@ -206,14 +219,21 @@ export class PrivacySessionService {
       let resultCode = await this.runAuthOnce(authTypes);
       if (!isCurrent()) return false;
       // Preserve the immediate combined-widget fallback, but never reopen after cancellation.
-      if (resultCode !== userAuth.UserAuthResultCode.SUCCESS &&
-        resultCode !== userAuth.UserAuthResultCode.CANCELED && authTypes.length > 1 &&
+      const startFailed = resultCode === -1 || resultCode === 0 ||
+        resultCode === userAuth.UserAuthResultCode.GENERAL_ERROR ||
+        resultCode === userAuth.UserAuthResultCode.INVALID_PARAMETERS ||
+        resultCode === userAuth.UserAuthResultCode.TYPE_NOT_SUPPORT;
+      if (startFailed && authTypes.length > 1 &&
         this.clock.now() - startedAt < 2500 && fingerprintReady) {
         this.cancelAuthInstance();
         resultCode = await this.runAuthOnce([userAuth.UserAuthType.FINGERPRINT]);
       }
       if (!isCurrent()) return false;
       if (resultCode === userAuth.UserAuthResultCode.SUCCESS) return true;
+      if (resultCode === userAuth.UserAuthResultCode.CANCELED_FROM_WIDGET && request.allowPinSwitch) {
+        request.pinRequested = true;
+        return false;
+      }
       this.lastFailureMessage = request.legacyProofRequired ?
         '原系统认证未通过，旧隐私书仍被保留，不能设置新密码接管' : this.failureMessage(resultCode);
       return false;
@@ -240,14 +260,22 @@ export class PrivacySessionService {
       this.isTypeAvailable(userAuth.UserAuthType.FACE);
   }
 
-  // Biometrics are the default; the six-digit PIN is only used when none are enrolled.
+  // 默认优先使用生物认证，只有用户主动选择密码时才从认证窗口切换。
   async unlock(uiContext?: UIContext): Promise<boolean> {
     if (this.isUnlocked()) return true;
-    if (this.isBiometricAvailable()) return this.requestBiometricUnlock();
+    if (this.isBiometricAvailable()) return this.requestBiometricUnlock(uiContext);
     return this.requestAuthentication(PrivacyAuthMode.UNLOCK, uiContext);
   }
 
-  private requestBiometricUnlock(): Promise<boolean> {
+  unlockWithPin(uiContext: UIContext): Promise<boolean> {
+    return this.requestAuthentication(PrivacyAuthMode.UNLOCK, uiContext);
+  }
+
+  switchToPin(): void {
+    if (this.request?.allowPinSwitch) this.pendingFinish?.(userAuth.UserAuthResultCode.CANCELED_FROM_WIDGET);
+  }
+
+  private requestBiometricUnlock(uiContext: UIContext | undefined): Promise<boolean> {
     if (this.authenticating) return Promise.resolve(false);
     this.authenticating = true;
     this.lastFailureMessage = '';
@@ -255,16 +283,17 @@ export class PrivacySessionService {
     request.requestId = ++this.nextRequestId;
     request.generation = this.generation;
     request.mode = PrivacyAuthMode.UNLOCK;
+    request.allowPinSwitch = uiContext !== undefined;
     request.ready = true;
     request.operating = true;
     this.request = request;
     return new Promise<boolean>((resolve) => {
       request.resolve = resolve;
-      this.runBiometricUnlock(request);
+      this.runBiometricUnlock(request, uiContext);
     });
   }
 
-  private async runBiometricUnlock(request: PrivacyAuthRequest): Promise<void> {
+  private async runBiometricUnlock(request: PrivacyAuthRequest, uiContext: UIContext | undefined): Promise<void> {
     let success = false;
     try {
       success = await this.runSystemAuthentication(request);
@@ -274,6 +303,13 @@ export class PrivacySessionService {
     }
     request.operating = false;
     if (!this.isCurrent(request)) return;
+    if (request.pinRequested) {
+      // 沿用同一请求，重新检查凭据和旧书，直到密码页退出才向调用方返回结果。
+      request.allowPinSwitch = false;
+      request.ready = false;
+      await this.prepareRequest(request, uiContext);
+      return;
+    }
     request.approved = success;
     this.settleRequest(request, success);
   }

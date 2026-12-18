@@ -11,6 +11,8 @@ import { WindowAbility } from '../entryability/WindowAbility'
 import { statusBarContentColorFor } from '../common/utils/ThemeManager'
 import BrightnessUtil from '../../common/utils/BrightnessUtil'
 import PrivacyOnboarding, { PrivacyOnboardingStore } from '../privacy/PrivacyOnboarding'
+import privacySessionService from '../privacy/PrivacySessionService'
+import privacyForeground from '../privacy/PrivacyForeground'
 import { AdaptiveLayout } from '../common/utils/AdaptiveLayout'
 
 const SHELF_TAB: number = 0
@@ -37,6 +39,10 @@ struct Main {
   @State pageVisible: boolean = true
   // 每次主动切到隐私 Tab 时递增，触发一次指纹/人脸自动解锁
   @State privacyEnterSeq: number = 0
+  @State private privacyLocked: boolean = true
+  private previousTab: number = SHELF_TAB
+  private foregroundEpoch: number = -1
+  private unsubscribePrivacy?: () => void
   // 首次进入书架的隐私文件夹引导
   @State onboardingVisible: boolean = false
   @State onboardingX: number = 0
@@ -54,23 +60,38 @@ struct Main {
   // 首页顶部是主题色沉浸式背景，状态栏文字随主题深浅切换黑/白
   applyStatusBarColor() {
     if (!this.pageVisible) return
-    WindowAbility.getInstance().setStatusBarContentColor(statusBarContentColorFor(this.theme.mainColor),
-      this.getUIContext().getHostContext())
+    const color = this.showPrivacyLock() ? '#FFFFFF' : statusBarContentColorFor(this.theme.mainColor)
+    WindowAbility.getInstance().setStatusBarContentColor(color, this.getUIContext().getHostContext())
+  }
+
+  private showPrivacyLock(): boolean {
+    return this.currentTabIndex === PRIVACY_TAB && this.privacyLocked
   }
 
   switchTab(targetIndex: number) {
     if (targetIndex === this.currentTabIndex) return
-    if (targetIndex === PRIVACY_TAB) this.privacyEnterSeq++
+    if (targetIndex === PRIVACY_TAB) {
+      this.previousTab = this.currentTabIndex
+      if (privacySessionService.isUnlocked()) privacySessionService.lock()
+      this.privacyEnterSeq++
+    } else if (this.currentTabIndex === PRIVACY_TAB) {
+      privacySessionService.lock()
+    }
     this.currentTabIndex = targetIndex
+    this.applyStatusBarColor()
   }
 
   onPageShow(): void {
     this.pageVisible = true
     if (AppStorage.get<boolean>('RETURN_TO_BOOKSHELF')) {
       AppStorage.setOrCreate('RETURN_TO_BOOKSHELF', false)
-      this.currentTabIndex = 0
-      this.tabController.changeIndex(0)
+      this.switchTab(SHELF_TAB)
+      this.tabController.changeIndex(SHELF_TAB)
     }
+    // 从密码页返回仍在同一次前台会话内，避免再次拉起生物认证。
+    const epoch = privacyForeground.getEpoch()
+    if (this.showPrivacyLock() && epoch !== this.foregroundEpoch) this.privacyEnterSeq++
+    this.foregroundEpoch = epoch
     // 退出阅读页面后恢复系统亮度
     BrightnessUtil.setBrightness('default', -1)
     // 退出阅读页面后显示状态栏
@@ -80,6 +101,10 @@ struct Main {
   }
 
   onBackPress(): boolean | void {
+    if (this.showPrivacyLock()) {
+      this.tabController.changeIndex(this.previousTab)
+      return true
+    }
     if (this.onboardingVisible) {
       this.closeOnboarding(false)
       return true
@@ -155,12 +180,22 @@ struct Main {
   }
 
   aboutToAppear(): void {
+    this.privacyLocked = !privacySessionService.isUnlocked()
+    this.unsubscribePrivacy = privacySessionService.onStateChanged((locked: boolean): void => {
+      this.privacyLocked = locked
+      this.applyStatusBarColor()
+    })
     // 退出阅读页面后显示状态栏
     WindowAbility.getInstance().toggleWindowSystemBar(['status', 'navigation'], this.getUIContext().getHostContext());
     // 注册监听截图事件 用于我的页面下主题设置预览
     emitter.on('screen_shot', () => {
       this.screenShot()
     })
+  }
+
+  aboutToDisappear(): void {
+    this.unsubscribePrivacy?.()
+    this.unsubscribePrivacy = undefined
   }
 
   @Builder
@@ -243,12 +278,13 @@ struct Main {
         // 不允许左右滑动切换，避免误滑进隐私页
         .scrollable(false)
         .vertical(this.usesRail())
-        .barWidth(this.usesRail() ? 80 : '100%')
-        .barHeight(this.usesRail() ? '100%' : 56)
+        .barWidth(this.usesRail() ? (this.showPrivacyLock() ? 0 : 80) : '100%')
+        .barHeight(this.usesRail() ? '100%' : (this.showPrivacyLock() ? 0 : 56))
         // 内容区与底部导航之间的分隔线
-        .divider({ strokeWidth: 0.5, color: 'rgba(0, 0, 0, 0.12)' })
+        .divider({ strokeWidth: this.showPrivacyLock() ? 0 : 0.5, color: 'rgba(0, 0, 0, 0.12)' })
         .barBackgroundColor(Color.White)
-        .padding({ bottom: this.bottomRectHeight, left: this.leftRectWidth, right: this.rightRectWidth })
+        .padding(this.showPrivacyLock() ? 0 :
+          { bottom: this.bottomRectHeight, left: this.leftRectWidth, right: this.rightRectWidth })
         .onAnimationStart((index, targetIndex) => {
           this.switchTab(targetIndex)
         })
